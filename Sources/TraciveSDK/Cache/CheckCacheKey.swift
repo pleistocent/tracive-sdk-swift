@@ -21,6 +21,10 @@ public struct CheckCacheKey: Hashable, Sendable, CustomStringConvertible, Custom
   /// Lowercase hex of the SHA-256 digest: 64 characters, always.
   public let hex: String
 
+  /// Whether the folded key was a QRIS one, which caps its TTL in `CachePolicy`. It is never
+  /// stored, and it is not part of the key's identity: equality and hashing use `hex` alone.
+  let isQris: Bool
+
   /// Hashes an already-folded lookup key.
   ///
   /// - Parameter searchQueryIndex: the folded key, e.g. `PHONE_+6281234567891`. It is hashed
@@ -29,6 +33,7 @@ public struct CheckCacheKey: Hashable, Sendable, CustomStringConvertible, Custom
     var digest = SHA256()
     digest.update(data: Data(searchQueryIndex.utf8))
     self.hex = digest.finalize().traciveHexString
+    self.isQris = searchQueryIndex.hasPrefix("QRIS_")
   }
 
   /// Hashes a built query. This is the normal entry point.
@@ -44,7 +49,12 @@ public struct CheckCacheKey: Hashable, Sendable, CustomStringConvertible, Custom
       lowered.allSatisfy({ $0.isHexDigit && $0.isASCII })
     else { return nil }
     self.hex = lowered
+    self.isQris = false
   }
+
+  public static func == (lhs: CheckCacheKey, rhs: CheckCacheKey) -> Bool { lhs.hex == rhs.hex }
+
+  public func hash(into hasher: inout Hasher) { hasher.combine(hex) }
 
   /// Deliberately redacted.
   ///

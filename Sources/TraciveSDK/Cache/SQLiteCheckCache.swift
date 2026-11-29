@@ -35,10 +35,10 @@ import Foundation
 ///
 /// ## Freshness: read is authoritative, prune is best-effort
 /// `read` decides staleness with the **current** `policy` applied to the decoded result, via
-/// `CachePolicy.isFresh(_:now:)` — so it reacts immediately to a policy change. `expires_at` is only an
-/// index for `prune`, computed from whatever policy was in force at write time. The split matters:
-/// prune may leave a stale row behind for a while, and read will still refuse to serve it. It can
-/// never go the other way.
+/// `CachePolicy.isFresh(_:now:key:)` — so it reacts immediately to a policy change. `expires_at` is
+/// only an index for `prune`, computed from whatever policy was in force at write time. The split
+/// matters: prune may leave a stale row behind for a while, and read will still refuse to serve it.
+/// It can never go the other way.
 ///
 /// ## Failure posture
 /// A row that will not decrypt is deleted and reported as a miss, so a rotated Keychain key or a
@@ -148,7 +148,7 @@ public final class SQLiteCheckCache: CheckCache, @unchecked Sendable {
       return nil
     }
 
-    guard policy.isFresh(result, now: now()) else {
+    guard policy.isFresh(result, now: now(), key: key) else {
       try? unlockedRemove(key)
       return nil
     }
@@ -171,7 +171,7 @@ public final class SQLiteCheckCache: CheckCache, @unchecked Sendable {
     // Expiry is measured from when the *data* was fetched, not from now — matching
     // `CachePolicy.isFresh`, which compares `now - fetchedAt`. Measuring from the write instant
     // would silently extend the life of a result that sat in a response queue.
-    let expiresAt = entry.fetchedAt.addingTimeInterval(policy.ttl(for: entry.riskTier))
+    let expiresAt = entry.fetchedAt.addingTimeInterval(policy.ttl(for: entry.riskTier, key: key))
 
     try connection.transaction {
       let statement = try connection.prepare(

@@ -40,6 +40,10 @@ source compatibility until the API freezes at 1.0.
   `rightOfReply.text` below the warning, as written and untranslated. `QrisCriteria` is open like
   `Kind`: a value this SDK does not know decodes as itself rather than failing the check. Both
   fields are kept in the cache and in transaction records; rows written by 0.2.x still decode.
+- **A cached QRIS result expires after 24 hours at most**, whatever its tier, so a report withdrawn
+  after an appeal or a new reply from the owner reaches the app within a day. The new
+  `CachePolicy.qrisMaxTtl` can shorten that, never lengthen it. A custom `CheckCache` applies the
+  cap with `policy.isFresh(_:now:key:)` and `policy.ttl(for:key:)`.
 - `TraciveSDKExtendedUI`'s report form shows a QRIS identifier as **QRIS** over its NMID.
 - The example's check screen has a QRIS switch and a button that fills in the sandbox's HIGH QRIS.
 

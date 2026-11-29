@@ -488,7 +488,9 @@ if a partial answer is better than none for your screen.
 
 Default TTLs: `HIGH` 30 days, `ELEVATED` 7 days, `CAUTION` 24 hours, `NONE` 1 hour. A `NONE` verdict
 is the one most likely to go stale — today's clean number is tomorrow's scammer — so it is held for
-the shortest time.
+the shortest time. A QRIS result lasts 24 hours at most, whatever its tier, so a report withdrawn
+after an appeal or a new reply from the owner reaches your app within a day;
+`CachePolicy.qrisMaxTtl` can shorten that, never lengthen it.
 
 What is stored: `SHA-256(searchQueryIndex)` as the row key, and an AES-GCM-sealed JSON payload. The
 raw phone number, email or account number is **never** written to disk. Neither is full-detail

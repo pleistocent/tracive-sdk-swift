@@ -132,9 +132,17 @@ maintains.
 | `CAUTION` | 24 hours | |
 | `NONE` | 1 hour | The most volatile answer there is — today's clean number is tomorrow's scammer. |
 
+### A QRIS result lasts 24 hours at most
+
+Whatever its tier, a QRIS result expires after `qrisMaxTtl`, 24 hours by default, so a report
+withdrawn after the merchant's appeal or a new reply from the owner reaches the app within a day.
+You may lower it (`CachePolicy(qrisMaxTtl: 6 * 60 * 60)`); a value above 24 hours counts as 24
+hours. A tier that is already shorter, such as `NONE`, keeps its own TTL.
+
 ### The tier ladder is the whole policy
 
-`policy.ttl(for:)` is the lifetime, and nothing in a response can change it. The backend used to be
+`policy.ttl(for:key:)` is the lifetime: the tier's `ttl(for:)`, capped as above when the key came
+from a QRIS. Nothing in a response can change it. The backend used to be
 able to send a `cacheTtlSeconds` that replaced the tier default; that duplicated the table above on
 the server, so it is gone. A `cacheTtlSeconds` still arriving from a proxy is a key the model does
 not have, and `Codable` skips it rather than failing the decode.
@@ -298,7 +306,7 @@ UI knows that transfer spent nothing.
 | | `write` / `read` | `writeTransactionCheck` / `readTransactionCheck` |
 |---|---|---|
 | Keyed on | the identifier | your transaction id, hashed, under a `txn:` prefix |
-| Lifetime | tier TTL, 1 hour to 30 days | `transactionCheckRetention`, 90 days by default |
+| Lifetime | tier TTL, 1 hour to 30 days (24 hours at most for a QRIS) | `transactionCheckRetention`, 90 days by default |
 | Overwritten by a later check | yes | no |
 | `origin` on read | restamped `.cache` | kept as recorded |
 | `checkId`, `billing` | dropped | kept — this record *is* that one call |
