@@ -105,8 +105,8 @@ public struct ScammerCheckView: View {
       Text(
         model.mode == .phone
           ? "Try a number ending in 1, 2, 3, 9, or anything else."
-          : "Paste a scanned QRIS payload, an NMID or a merchant PAN. Your Tracive agreement must "
-            + "cover QRIS."
+          : "Paste a scanned QRIS payload, an NMID or a merchant PAN. In production your Tracive "
+            + "agreement must cover QRIS."
       )
       .font(.footnote)
       .foregroundColor(.secondary)

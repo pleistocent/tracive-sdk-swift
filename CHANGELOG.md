@@ -24,8 +24,9 @@ source compatibility until the API freezes at 1.0.
   them or a `default:`.
 
 ### Added
-- **QRIS checks**, for organisations whose Tracive agreement covers QRIS. Any other gets
-  `TraciveError.unsupportedInputType`, before anything is charged.
+- **QRIS checks**, for organisations whose Tracive agreement covers QRIS, and for every
+  organisation in the sandbox. In production any other gets `TraciveError.unsupportedInputType`,
+  before anything is charged.
   - `TraciveQuery.qris(payload:)` takes the text a QR decoder returned and keys on the merchant's
     NMID. The payload is checked locally first: it must be intact (its CRC), name an NMID and be a
     micro or small business (UMI or UKE), since no other QRIS is ever in Tracive's reports.

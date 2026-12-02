@@ -244,8 +244,9 @@ would have matched loses you a real fraud answer, which costs more than one miss
 
 ### QRIS
 
-Only for an organisation whose Tracive agreement covers QRIS. For any other, the check throws
-`TraciveError.unsupportedInputType` before anything is charged.
+In production, only for an organisation whose Tracive agreement covers QRIS. For any other, the
+check throws `TraciveError.unsupportedInputType` before anything is charged. In the sandbox every
+organisation can try it on the test accounts.
 
 ```swift
 // The text your QR scanner returned for the code the user is about to pay.
@@ -567,7 +568,7 @@ Everything throws `TraciveError`. The interesting cases:
 | `.expiredToken` | refresh failed | restart consent |
 | `.invalidToken` | no usable grant is stored. `info.code` says which: `no_grant` — nobody has authorised yet; `unusable_grant` — the stored record lost its access token and had no refresh token left to renew from | call `authorize()`. Nothing was sent to the server, so no call was billed. Worth logging `unusable_grant` separately: it points at local storage, not at the user |
 | `.missingScope` / `.detailNotPermitted` | 403 | your client is not entitled to that call |
-| `.unsupportedInputType` | 400: your organisation cannot look up that query type — today, a QRIS without an agreement that covers it. Nothing was charged | do not offer that check |
+| `.unsupportedInputType` | 400: your organisation cannot look up that query type — today, a QRIS in production without an agreement that covers it. Nothing was charged | do not offer that check |
 | `.userCreditNotPermitted` | 403 on a check: your contract does not let you charge the user's subscription credits | contact Tracive; retrying will not help |
 | `.translationNotPermitted` | 403 on a `.full` check with a non-English `locale`: your contract withholds translation, or the user has no premium subscription | check again without `locale` for the English result |
 | `.cacheMiss` | `.cache` source with nothing fresh stored — or with `detail: .full`, which no row can answer | go to the server |

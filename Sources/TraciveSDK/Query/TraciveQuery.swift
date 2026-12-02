@@ -212,9 +212,10 @@ public struct TraciveQuery: Equatable, Hashable, Sendable, CustomStringConvertib
   /// UKE): no other QRIS is ever indexed, so a check on one could only be a billed miss. Static and
   /// dynamic QRIS are both accepted.
   ///
-  /// Only for an organisation whose Tracive agreement covers QRIS. For any other, the check fails
-  /// with `TraciveError.unsupportedInputType`. Show the result as a warning before the user pays;
-  /// never block or hold a payment on it.
+  /// In production, only for an organisation whose Tracive agreement covers QRIS. For any other,
+  /// the check fails with `TraciveError.unsupportedInputType`. In the sandbox every organisation
+  /// can try it. Show the result as a warning before the user pays; never block or hold a payment
+  /// on it.
   ///
   /// - Throws: `TraciveQueryError` with `.notAQris`, `.qrisCrcMismatch`, `.qrisNoNmid` or
   ///   `.qrisNotIndexed`, checked in that order.

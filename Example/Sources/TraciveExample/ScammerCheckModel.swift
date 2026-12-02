@@ -16,8 +16,8 @@ public enum ScammerCheckState: Equatable {
 /// What the check screen's input field holds.
 public enum ScammerCheckMode: String, CaseIterable, Identifiable, Sendable {
   case phone = "Phone"
-  /// A QRIS payload, an NMID or a merchant PAN. Only for an organisation whose Tracive agreement
-  /// covers QRIS.
+  /// A QRIS payload, an NMID or a merchant PAN. Every organisation can try it in the sandbox; in
+  /// production only one whose Tracive agreement covers QRIS.
   case qris = "QRIS"
 
   public var id: String { rawValue }
