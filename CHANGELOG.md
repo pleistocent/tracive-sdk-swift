@@ -7,7 +7,7 @@ source compatibility until the API freezes at 1.0.
 
 ## [Unreleased]
 
-## [0.3.0]
+## [0.3.0] — 2026-12-02
 
 ### Breaking
 - **`TraciveQuery.Kind` is an open struct now, not an enum.** It is `RawRepresentable`, `Codable`,
@@ -1066,7 +1066,8 @@ ship the wiring now; expect real verdicts when the backend lands.
   row with CryptoKit instead of encrypting the database file.
 - iOS 15+ / macOS 12+.
 
-[Unreleased]: https://github.com/pleistocent/tracive-sdk-swift/compare/0.2.2...HEAD
+[Unreleased]: https://github.com/pleistocent/tracive-sdk-swift/compare/0.3.0...HEAD
+[0.3.0]: https://github.com/pleistocent/tracive-sdk-swift/releases/tag/0.3.0
 [0.3.0]: https://github.com/pleistocent/tracive-sdk-swift/releases/tag/0.3.0
 [0.2.2]: https://github.com/pleistocent/tracive-sdk-swift/releases/tag/0.2.2
 [0.2.1]: https://github.com/pleistocent/tracive-sdk-swift/releases/tag/0.2.1
