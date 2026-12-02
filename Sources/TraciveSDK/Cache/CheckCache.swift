@@ -13,8 +13,9 @@ import Foundation
 ///    `topChronologies`, `comments`, `billing` and `checkId`. The key is the query alone, so a
 ///    cached `full` response would be served to a later `minimal` request and vice versa. If a
 ///    future version does cache full detail, the key must become `(query, detail, locale)`.
-/// 3. **Freshness is decided on read**, from the current `policy` and the stored `fetchedAt`. An
-///    expired entry reads as `nil`.
+/// 3. **Freshness is decided on read**, from the current `policy` and the stored `fetchedAt`, with
+///    `policy.isFresh(_:now:key:)` so that a QRIS entry is capped at 24 hours. An expired entry
+///    reads as `nil`.
 /// 4. **A read never returns a stale-but-plausible answer.** Wrongness here is silent and lands in
 ///    a fraud warning, so the failure mode must be "no answer", never "an old answer".
 ///

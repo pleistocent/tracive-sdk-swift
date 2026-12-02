@@ -148,6 +148,26 @@ final class CacheTests: XCTestCase {
     XCTAssertEqual(hit.fetchedAt, CacheTests.t0)
   }
 
+  /// Through the real encrypted store: a QRIS hit's details and its owner's reply come back.
+  func testQrisDetailsAndRightOfReplyRoundTripThroughTheStore() throws {
+    let cache = try SQLiteCheckCache.inMemory(now: TestClock(CacheTests.t0).provider)
+    let query = try TraciveQuery.qris(nmid: "ID9900000000103")
+    let qris = QrisDetails(
+      merchantName: "TOKO CONTOH SANDBOX", city: "JAKARTA", criteria: .umi, acquirer: "ID.DANA.WWW")
+    let reply = RightOfReply(text: "Kami pemilik usaha ini.", language: "id")
+
+    try cache.write(
+      CheckResult(
+        found: true, riskTier: .caution, qris: qris, rightOfReply: reply, origin: .server,
+        fetchedAt: CacheTests.t0),
+      for: query)
+    let hit = try XCTUnwrap(try cache.read(query))
+
+    XCTAssertEqual(hit.qris, qris)
+    XCTAssertEqual(hit.rightOfReply, reply)
+    XCTAssertEqual(hit.origin, .cache)
+  }
+
   func testMissIsNilRatherThanAnError() throws {
     let cache = try SQLiteCheckCache.inMemory(now: TestClock(CacheTests.t0).provider)
     // `Source.cache` must surface `TraciveError.cacheMiss` — but that is the *client's*
@@ -200,6 +220,74 @@ final class CacheTests: XCTestCase {
     clock.now = CacheTests.t0.addingTimeInterval(2 * 60 * 60)
     XCTAssertNotNil(try cache.read(high), "HIGH must survive two hours")
     XCTAssertNil(try cache.read(none), "NONE must expire after one hour")
+  }
+
+  // MARK: - A QRIS result lasts 24 hours at most
+
+  func testHighAndElevatedQrisResultsExpireAfterTwentyFourHours() throws {
+    let day: TimeInterval = 24 * 60 * 60
+    let queries = [
+      try TraciveQuery.qris(nmid: "ID1020000000033"),
+      try TraciveQuery.qris(pan: "936000140000000033"),
+    ]
+    for query in queries {
+      for tier in [RiskTier.high, .elevated] {
+        let clock = TestClock(CacheTests.t0)
+        let cache = try SQLiteCheckCache.inMemory(now: clock.provider)
+        try cache.write(makeResult(tier: tier), for: query)
+
+        clock.now = CacheTests.t0.addingTimeInterval(day - 1)
+        XCTAssertNotNil(try cache.read(query), "a QRIS \(tier) must be fresh 1 s before 24 h")
+        clock.now = CacheTests.t0.addingTimeInterval(day)
+        XCTAssertNil(try cache.read(query), "a QRIS \(tier) must be stale at 24 h")
+      }
+    }
+  }
+
+  func testTheQrisCapLeavesAHighPhoneResultAtThirtyDays() throws {
+    let day: TimeInterval = 24 * 60 * 60
+    let clock = TestClock(CacheTests.t0)
+    let cache = try SQLiteCheckCache.inMemory(now: clock.provider)
+    let qris = try TraciveQuery.qris(nmid: "ID1020000000033")
+    let phone = try makeQuery()
+    try cache.write(makeResult(tier: .high), for: qris)
+    try cache.write(makeResult(tier: .high), for: phone)
+
+    clock.now = CacheTests.t0.addingTimeInterval(day)
+    XCTAssertEqual(try cache.prune(), 1, "the QRIS row's expires_at must be 24 h, not 30 d")
+    XCTAssertNil(try cache.read(qris))
+    XCTAssertNotNil(try cache.read(phone))
+
+    clock.now = CacheTests.t0.addingTimeInterval(30 * day - 1)
+    XCTAssertNotNil(try cache.read(phone))
+    clock.now = CacheTests.t0.addingTimeInterval(30 * day)
+    XCTAssertNil(try cache.read(phone))
+  }
+
+  func testTheQrisCapNeverLengthensAShorterTier() throws {
+    let clock = TestClock(CacheTests.t0)
+    let cache = try SQLiteCheckCache.inMemory(now: clock.provider)
+    let qris = try TraciveQuery.qris(nmid: "ID1020000000033")
+    try cache.write(makeResult(tier: .none), for: qris)
+
+    clock.now = CacheTests.t0.addingTimeInterval(60 * 60)
+    XCTAssertNil(try cache.read(qris), "NONE keeps its 1 h TTL")
+  }
+
+  func testAHostCanShortenTheQrisCapButNotLengthenIt() throws {
+    let hour: TimeInterval = 60 * 60
+    let qris = try TraciveQuery.qris(nmid: "ID1020000000033")
+    for (cap, lifetime) in [(6 * hour, 6 * hour), (48 * hour, 24 * hour)] {
+      let clock = TestClock(CacheTests.t0)
+      let cache = try SQLiteCheckCache.inMemory(
+        policy: CachePolicy(qrisMaxTtl: cap), now: clock.provider)
+      try cache.write(makeResult(tier: .high), for: qris)
+
+      clock.now = CacheTests.t0.addingTimeInterval(lifetime - 1)
+      XCTAssertNotNil(try cache.read(qris), "qrisMaxTtl \(cap): fresh before \(lifetime)")
+      clock.now = CacheTests.t0.addingTimeInterval(lifetime)
+      XCTAssertNil(try cache.read(qris), "qrisMaxTtl \(cap): stale at \(lifetime)")
+    }
   }
 
   func testExpiredEntryIsDeletedOnRead() throws {

@@ -46,6 +46,16 @@ public struct CachePolicy: Equatable, Hashable, Sendable {
   ///
   public var transactionCheckRetention: TimeInterval
 
+  /// The longest a QRIS result is kept, whatever its tier. Anything above 24 hours counts as 24
+  /// hours: a host may shorten this, never lengthen it.
+  ///
+  /// Tracive's partner terms keep a QRIS result on a device for at most a day, so that a report
+  /// withdrawn after the merchant's appeal, or a new reply from the owner, reaches the app within
+  /// that day. Without the cap a `HIGH` QRIS would be served for `highTtl`, thirty days by default.
+  public var qrisMaxTtl: TimeInterval
+
+  static let qrisTtlLimit: TimeInterval = 24 * 60 * 60
+
   public init(
     isEnabled: Bool = true,
     highTtl: TimeInterval = 30 * 24 * 60 * 60,
@@ -53,7 +63,8 @@ public struct CachePolicy: Equatable, Hashable, Sendable {
     cautionTtl: TimeInterval = 24 * 60 * 60,
     noneTtl: TimeInterval = 60 * 60,
     maxEntries: Int? = 5_000,
-    transactionCheckRetention: TimeInterval = 90 * 24 * 60 * 60
+    transactionCheckRetention: TimeInterval = 90 * 24 * 60 * 60,
+    qrisMaxTtl: TimeInterval = 24 * 60 * 60
   ) {
     self.isEnabled = isEnabled
     self.highTtl = highTtl
@@ -62,6 +73,7 @@ public struct CachePolicy: Equatable, Hashable, Sendable {
     self.noneTtl = noneTtl
     self.maxEntries = maxEntries
     self.transactionCheckRetention = transactionCheckRetention
+    self.qrisMaxTtl = qrisMaxTtl
   }
 
   /// The spec defaults.
@@ -70,7 +82,8 @@ public struct CachePolicy: Equatable, Hashable, Sendable {
   /// No local caching at all.
   public static let disabled = CachePolicy(isEnabled: false)
 
-  /// How long a result of this tier stays usable — the whole of the cache's lifetime policy.
+  /// How long a result of this tier stays usable. A QRIS result is capped further: the cache uses
+  /// `ttl(for:key:)`, which knows whether the key came from a QRIS.
   ///
   /// There is no per-response override. The backend used to be able to send a `cacheTtlSeconds`
   /// that replaced this, which duplicated the ladder below on the server; cache lifetime is the
@@ -84,9 +97,24 @@ public struct CachePolicy: Equatable, Hashable, Sendable {
     }
   }
 
-  /// Whether a stored result is still fresh at `now`.
+  /// How long the result stored under `key` stays usable: `ttl(for:)` of its tier, and for a QRIS
+  /// no more than `qrisMaxTtl` or 24 hours, whichever is shorter.
+  public func ttl(for tier: RiskTier, key: CheckCacheKey) -> TimeInterval {
+    let tierTtl = ttl(for: tier)
+    guard key.isQris else { return tierTtl }
+    return min(tierTtl, qrisMaxTtl, CachePolicy.qrisTtlLimit)
+  }
+
+  /// Whether a stored result is still fresh at `now`. Without the `key` a QRIS result is not
+  /// capped, so a store should call `isFresh(_:now:key:)`.
   public func isFresh(_ result: CheckResult, now: Date) -> Bool {
     guard isEnabled else { return false }
     return now.timeIntervalSince(result.fetchedAt) < ttl(for: result.riskTier)
+  }
+
+  /// Whether the result stored under `key` is still fresh at `now`.
+  public func isFresh(_ result: CheckResult, now: Date, key: CheckCacheKey) -> Bool {
+    guard isEnabled else { return false }
+    return now.timeIntervalSince(result.fetchedAt) < ttl(for: result.riskTier, key: key)
   }
 }
