@@ -32,8 +32,8 @@ import PackageDescription
 // swift-binary-target:begin
 let reportCore: Target = .binaryTarget(
   name: "TraciveReportCore",
-  url: "https://github.com/pleistocent/tracive-sdk-swift/releases/download/0.3.0/TraciveReportCore.xcframework.zip",
-  checksum: "29b58ae2fa2d936377d43acd13d47b729b02aaee1f7bedafac3866487fb1b015"
+  url: "https://github.com/pleistocent/tracive-sdk-swift/releases/download/0.4.0/TraciveReportCore.xcframework.zip",
+  checksum: "79bc404b84fdb07dea1fb1d2a7e773dba60c50a8492ca331abf9838e40799b05"
 )
 // swift-binary-target:end
 

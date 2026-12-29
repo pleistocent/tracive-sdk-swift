@@ -7,6 +7,8 @@ source compatibility until the API freezes at 1.0.
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-12-29
+
 ### Breaking
 - `TraciveReportError.Code` has a new case, `.reporterBlocked`. A `switch` over it that lists every
   case needs it or a `default:`.
@@ -1076,7 +1078,8 @@ ship the wiring now; expect real verdicts when the backend lands.
   row with CryptoKit instead of encrypting the database file.
 - iOS 15+ / macOS 12+.
 
-[Unreleased]: https://github.com/pleistocent/tracive-sdk-swift/compare/0.3.0...HEAD
+[Unreleased]: https://github.com/pleistocent/tracive-sdk-swift/compare/0.4.0...HEAD
+[0.4.0]: https://github.com/pleistocent/tracive-sdk-swift/releases/tag/0.4.0
 [0.3.0]: https://github.com/pleistocent/tracive-sdk-swift/releases/tag/0.3.0
 [0.3.0]: https://github.com/pleistocent/tracive-sdk-swift/releases/tag/0.3.0
 [0.2.2]: https://github.com/pleistocent/tracive-sdk-swift/releases/tag/0.2.2
