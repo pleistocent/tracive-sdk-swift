@@ -27,6 +27,7 @@ enum ReportText {
     switch code {
     case .needsConsent: return text("error_needs_consent")
     case .emailNotVerified: return text("error_email_not_verified")
+    case .reporterBlocked: return text("error_reporter_blocked")
     case .reportNotFound: return text("error_report_not_found")
     case .termsOutdated: return text("error_terms_outdated")
     case .invalidReport: return text("error_invalid_report")

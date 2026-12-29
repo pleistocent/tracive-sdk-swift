@@ -527,6 +527,20 @@ final class ReportTextTests: XCTestCase {
     XCTAssertEqual(id["term_privacy_policy"], "Kebijakan Privasi")
   }
 
+  // Terms of Service §5.3.2 and §7.3.2: a partner app learns only that the account cannot report
+  // now, never the reason or the end date.
+  func testReporterBlockedText() throws {
+    XCTAssertEqual(
+      try keys("en")["error_reporter_blocked"],
+      "Your Tracive account can\u{2019}t submit reports right now. Open the Tracive app for details.")
+    XCTAssertEqual(
+      try keys("id")["error_reporter_blocked"],
+      "Akun Tracive Anda belum bisa mengirim laporan. Buka aplikasi Tracive untuk detailnya.")
+    XCTAssertEqual(
+      ReportText.error(.reporterBlocked),
+      try keys(ReportText.language)["error_reporter_blocked"])
+  }
+
   func testReviewedLineGivesNoOutcomeAway() throws {
     for language in ["en", "id"] {
       let line = try XCTUnwrap(keys(language)["status_reviewed_line"]).lowercased()

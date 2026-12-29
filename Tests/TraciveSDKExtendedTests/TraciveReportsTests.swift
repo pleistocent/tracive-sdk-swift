@@ -364,6 +364,7 @@ final class TraciveReportsTests: XCTestCase {
   func testServerCodesMapToReportErrors() async throws {
     let table: [(String, Int, TraciveReportError.Code)] = [
       ("email_not_verified", 403, .emailNotVerified),
+      ("reporter_blocked", 403, .reporterBlocked),
       ("report_not_found", 404, .reportNotFound),
       ("terms_outdated", 409, .termsOutdated),
       ("invalid_report", 400, .invalidReport),

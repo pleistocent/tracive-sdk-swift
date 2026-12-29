@@ -10,6 +10,9 @@ public struct TraciveReportError: Error, Sendable, CustomStringConvertible, Loca
     case needsConsent = "NEEDS_CONSENT"
     /// The user must verify their email in Tracive.
     case emailNotVerified = "EMAIL_NOT_VERIFIED"
+    /// The user's Tracive account cannot send reports for now. Tracive gives no reason or date
+    /// here; the user finds them in the Tracive app.
+    case reporterBlocked = "REPORTER_BLOCKED"
     /// Unknown, not sent through this app for this user, or older than 30 days.
     case reportNotFound = "REPORT_NOT_FOUND"
     /// The terms changed. Read the requirements again, show the new links, build a new draft.

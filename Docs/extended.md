@@ -108,6 +108,7 @@ runs only when avifkit fails. A PDF under 1 MiB passes through.
 |---|---|
 | `.needsConsent` | Authorize with the scope added, then call again |
 | `.emailNotVerified` | Ask the user to verify in Tracive |
+| `.reporterBlocked` | The account cannot send reports for now. Tracive gives no reason or date: send the user to the Tracive app |
 | `.reportNotFound` | Unknown, not filed through your app, or older than 30 days |
 | `.termsOutdated` | Read the requirements, show the new links, build a new draft |
 | `.dailyLimitReached` | Wait `retryAfterSeconds` |

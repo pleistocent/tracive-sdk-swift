@@ -54,6 +54,7 @@
 
 "error_needs_consent" = "This app needs your permission in Tracive first.";
 "error_email_not_verified" = "Verify your email in the Tracive app, then try again.";
+"error_reporter_blocked" = "Your Tracive account can’t submit reports right now. Open the Tracive app for details.";
 "error_report_not_found" = "Reports can be checked for 30 days after they're sent.";
 "error_terms_outdated" = "The terms changed. Read the new links below, then tap Send again.";
 "error_invalid_report" = "Tracive couldn't accept this report. Check the fields and try again.";

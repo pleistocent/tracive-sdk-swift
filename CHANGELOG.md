@@ -7,6 +7,16 @@ source compatibility until the API freezes at 1.0.
 
 ## [Unreleased]
 
+### Breaking
+- `TraciveReportError.Code` has a new case, `.reporterBlocked`. A `switch` over it that lists every
+  case needs it or a `default:`.
+
+### Added
+- `TraciveReportError.Code.reporterBlocked`, for the API's 403 `reporter_blocked`: the user's Tracive
+  account cannot send reports for now. The API gives no reason or end date; the user finds them in
+  the Tracive app. The report form says "Your Tracive account can’t submit reports right now. Open
+  the Tracive app for details.", or its Indonesian translation.
+
 ## [0.3.0] — 2026-12-02
 
 ### Breaking
