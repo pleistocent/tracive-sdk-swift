@@ -28,7 +28,7 @@ zip from here. All four share the version number.
 
 | Stage | What it does |
 | --- | --- |
-| `authorize` | Refuses anyone who is not `admin` or `maintain` |
+| `authorize` | Refuses anyone who is not `admin` or `maintain`, and a real release from any branch but `main` |
 | `preflight` | Refuses a malformed version, an existing tag, a missing changelog section, a `Package.swift` with the local path or another version's URL, and a Kotlin zip whose SHA-256 is not the one pinned |
 | `verify` | Every gate in `ci.yml`, built against that zip |
 | `release` | Drafts the release with the zip on the dispatched commit, publishes it, then checks the public tag and asset |

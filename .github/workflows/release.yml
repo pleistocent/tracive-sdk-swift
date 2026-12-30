@@ -41,6 +41,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: A release is cut from main
+        if: ${{ !inputs.dry_run }}
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Dispatched on $GITHUB_REF — a release is cut from main; only a dry run may use another branch"
+            exit 1
+          fi
+
       - name: Only a maintainer may cut a release
         env:
           GH_TOKEN: ${{ github.token }}
