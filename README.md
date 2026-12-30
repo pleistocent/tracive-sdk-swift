@@ -651,8 +651,9 @@ on the next launch. Do that whenever the payload shape or the encryption format 
 SemVer, `0.x` until the API freezes. Until then, minor versions may make breaking changes; they will
 be listed in `CHANGELOG.md`.
 
-A version is a git tag and nothing else — SwiftPM resolves `from:` against them, so a tag is public
-the moment it is pushed and never moves once it is. Cutting one is a workflow dispatch:
+A version is a git tag — SwiftPM resolves `from:` against them, so it is public the moment it exists
+and never moves after that. Its GitHub release carries the `TraciveReportCore` binary. Cutting one
+is a workflow dispatch:
 [`Docs/RELEASING.md`](Docs/RELEASING.md).
 
 ## Licence

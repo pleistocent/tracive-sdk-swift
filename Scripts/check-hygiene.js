@@ -80,6 +80,8 @@ const ALLOWED_PLEISTOCENT_PATTERNS = [
   /com\.pleistocent\.tracive(?:\.[A-Za-z0-9_]+)*(?![A-Za-z0-9._-])/g,
   /github\.com\/pleistocent\/tracive-sdk-swift(\.git)?(?![A-Za-z0-9._-])/g,
   /pleistocent\/tracive-sdk-swift(?![A-Za-z0-9._-])/g,
+  // The one asset a release takes from the Kotlin SDK. Nothing else about that repository passes.
+  /https:\/\/github\.com\/pleistocent\/tracive-sdk-kotlin\/releases\/download\/v\$VERSION\/TraciveReportCore\.xcframework\.zip(?![A-Za-z0-9._/-])/g,
 ];
 
 // Where Indonesian is the content, not the working language of the repository: the translation, and

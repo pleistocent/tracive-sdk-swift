@@ -58,7 +58,8 @@ xcodebuild test -scheme TraciveSDK-Package -destination 'id=<simulator udid>' \
   `tracive-sdk-kotlin` with `./gradlew :tracive-sdk-extended:assembleTraciveReportCoreReleaseXCFramework`
   and copy it there. Without that file nothing here builds, `TraciveSDK` included.
 - **A release URL.** Every tag must carry this form, because a partner has no local file. A tag with
-  the local path breaks every partner who resolves it, whichever products they use.
+  the local path breaks every partner who resolves it, whichever products they use. The release
+  workflow refuses to tag one: see [`Docs/RELEASING.md`](Docs/RELEASING.md).
 
 ```sh
 swift package compute-checksum TraciveReportCore.xcframework.zip
@@ -301,7 +302,8 @@ what the artefact necessarily ships teaches reviewers to ignore it. The React Na
 
 Nothing else about a repository is carved out. "This repository's own GitHub path" means this
 package's public URL and nothing beyond it — not a private repository, not another Tracive
-repository, and not a path with an internal branch, commit or file appended.
+repository, and not a path with an internal branch, commit or file appended. The single exception is
+the Kotlin SDK's `TraciveReportCore` download in `release.yml`, allowed as that exact URL.
 
 `node Scripts/check-hygiene.js` scans for all of this, and CI runs it. It proves every one of its
 rules can still fire — against its own self-test corpus — before it scans anything, and refuses to

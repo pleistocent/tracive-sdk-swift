@@ -1,96 +1,74 @@
 # Releasing the Swift SDK
 
-A **maintainer** of this repository — `admin` or `maintain`, see [Who can release](#who-can-release) — can cut a complete release: the gates, the tag and
-the GitHub release all come out of one workflow dispatch.
+A **maintainer** of this repository — `admin` or `maintain`, see [Who can release](#who-can-release) —
+cuts a complete release with one workflow dispatch. It needs no registry account and no secret.
 
-Unlike the sibling SDKs there is nothing to set up first — no registry account, no credentials, no
-secrets. Swift Package Manager resolves `from: "0.1.0"` against this repository's git tags, so the
-tag *is* the package.
+SwiftPM resolves `from: "X.Y.Z"` against this repository's git tags, so the tag *is* the package. The
+tag is `X.Y.Z`, with **no `v`**. Its `Package.swift` downloads `TraciveReportCore.xcframework.zip` from
+the GitHub release of the same version, so the two must appear together.
 
 ## Cut a release
 
-1. **Move the entries out of `## [Unreleased]`** in `CHANGELOG.md` into a `## [0.1.1] — 2026-09-09`
-   section and merge that to `main`. The section becomes the GitHub release body.
-2. **Actions → Release → Run workflow**, with `version` = `0.1.1` (no `v` prefix).
+The Kotlin SDK's `vX.Y.Z` comes first: its GitHub release carries the zip, and its run summary prints
+the zip's SHA-256. The Flutter and React Native SDKs come after this one, because they download the
+zip from here. All four share the version number.
+
+1. **Point `Package.swift` at the new asset**, with the checksum from the Kotlin release:
+
+   ```sh
+   Scripts/swift-binary-target.sh https://github.com/pleistocent/tracive-sdk-swift/releases/download/X.Y.Z/TraciveReportCore.xcframework.zip <checksum>
+   ```
+
+   From this commit until the release is published, the package does not resolve on `main`. To build
+   it meanwhile, use `--local`: see [CONTRIBUTING](../CONTRIBUTING.md#the-extended-products).
+2. **Move the entries out of `## [Unreleased]`** in `CHANGELOG.md` into a `## [X.Y.Z] — YYYY-MM-DD`
+   section. It becomes the GitHub release body. Merge both changes to `main`.
+3. **Actions → Release → Run workflow** on `main`, with `version` = `X.Y.Z`. Tick `dry_run` to run
+   every check without releasing.
 
 | Stage | What it does |
 | --- | --- |
-| `preflight` | Version format, changelog section, tag does not already exist |
-| `verify` | The full `ci.yml` gate set — dependency-free check, fixtures, Swift 6 language mode, strict concurrency, `swift test`, the iOS build, the Example app |
-| `release` | Tag `v0.1.1` on the dispatched commit, and the GitHub release |
+| `authorize` | Refuses anyone who is not `admin` or `maintain` |
+| `preflight` | Refuses a malformed version, an existing tag, a missing changelog section, a `Package.swift` with the local path or another version's URL, and a Kotlin zip whose SHA-256 is not the one pinned |
+| `verify` | Every gate in `ci.yml`, built against that zip |
+| `release` | Drafts the release with the zip on the dispatched commit, publishes it, then checks the public tag and asset |
 
-Partners pick it up on their next `swift package update`. There is no registry sync to wait for.
+`verify` cannot use the URL in `Package.swift`, which serves nothing until the release is published.
+It switches its own checkout to the local path instead. The commit that gets tagged is untouched.
 
-**Rehearse with `dry_run`** — same checks, no tag, no release.
+## A released tag never moves
 
-## The tag is published the moment it is pushed
-
-This is the difference that matters between this SDK and its siblings. A Maven Central deployment
-is validated before it is released and an npm publish can be deprecated afterwards; a git tag is
-visible to every consumer the instant it lands and there is no queue in between.
-
-The consequence is that the gates run **before** the tag, not after. That is the whole design of
-the workflow, and it is why `ci.yml` is called rather than trusted to have been run by hand —
-automatic CI is off in this repository for cost, so a release dispatch is realistically the only
-time these checks run at all.
-
-The second consequence is that a released tag never moves. Re-pointing `v0.1.1` silently changes
-what a partner who already pinned it compiles against, with no version change to explain it.
-Preflight refuses to release over an existing tag for that reason; the fix is always to bump.
-
-## What the workflow will refuse to do
-
-- **Release a version that is not `x.y.z`.**
-- **Release a version with no changelog section.** This is the check that catches the commonest
-  mistake here — releasing with the notes still under `## [Unreleased]`.
-- **Release a version whose tag already exists.**
-
-There is no "already published" check against a package index, because there is no package index.
-The tag check is that check.
-
-## Why there is no version in `Package.swift`
-
-Because SwiftPM has nowhere to put one — a package manifest carries no version, the tag supplies
-it. The sibling SDKs all cross-check the dispatched version against a manifest
-(`gradle.properties`, `pubspec.yaml`, `package.json`) and this one cannot. `CHANGELOG.md` is the
-only other place the number is written down, so the changelog check is doing double duty here.
+A tag is visible to every consumer the instant it exists, with no queue in between. Re-pointing it
+silently changes what a partner who already pinned it compiles against. The fix for a bad release is
+always the next version.
 
 ## Who can release
 
-The `authorize` job runs first and fails the workflow unless the person who dispatched it is
-`admin` or `maintain` on this repository. `workflow_dispatch` already requires write access, so
-what this adds is the gap between "anyone who can push" and "someone who owns this package" — and
-for an SDK that ships into partner apps, those are not the same set.
-A tag here is live the moment it is pushed, with nothing in between to catch it.
-
-The native way to express this would be a GitHub
+`workflow_dispatch` requires write access; the `authorize` job narrows that to `admin` and
+`maintain`. A GitHub
 [environment](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
-with required reviewers, which would also give an approve button. It is not available: environments
-on a **private** repository need GitHub Pro or Team, and the `pleistocent` organisation is on Free.
-If the plan changes, an environment is the better mechanism — it is enforced by GitHub rather than
-by a step, and it survives someone editing the workflow.
-
-Granting a collaborator `maintain` rather than `write` is what makes them a releaser. Both current
-collaborators are `admin`, so the rule changes nothing today; it is there for the first person
-added with `write`.
+with required reviewers would be stronger, since GitHub enforces it rather than a step. It is a
+repository setting and is not set up.
 
 ## When something goes half-wrong
 
-**The gates failed.** Nothing was tagged. Fix and dispatch again with the same version.
+**It failed before the draft.** Nothing is public. Fix it and dispatch the same version again.
 
-**The tag was pushed but the release was not created.** The package is already resolvable — that
-is the half that matters, and it is not broken. Create the release by hand:
+**It failed with a draft left behind.** Nothing is public, and there is no tag. A rerun refuses while
+the draft exists, so delete it, then use **Re-run failed jobs**, which does not repeat the gates. The
+zip is kept for a day; after that, dispatch again.
 
-```bash
-gh release create v0.1.1 --title v0.1.1 --notes-file <the changelog section> --verify-tag
+```sh
+gh release delete X.Y.Z --repo pleistocent/tracive-sdk-swift
 ```
 
-**A tag went out that should not have.** Deleting it is not a clean undo: anyone who resolved in
-the meantime has it in a `Package.resolved`, and deleting a tag SPM has already seen produces a
-resolution error rather than a fallback. Ship the fix as the next patch version.
+**Creating the draft answers 404 or 403.** The workflow's token may not release a commit whose
+`.github/workflows` differ from `main`'s. Dispatch from the current `main`.
+
+**The last check failed after publishing.** The version is public. Read which half is wrong in the
+error, and ship the fix as the next version. Deleting the tag is not a clean undo: anyone who resolved
+it has it in a `Package.resolved`.
 
 ## CocoaPods
 
-Not supported, and there is no podspec. If that changes, `pod trunk push` needs a
-`COCOAPODS_TRUNK_TOKEN` secret and belongs as a step after the tag — it publishes to an index and
-so has the same shape as the sibling SDKs' registry steps, not the same shape as this one.
+Not supported, and there is no podspec.
