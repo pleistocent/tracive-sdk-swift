@@ -1,0 +1,294 @@
+name: Release
+
+# ---------------------------------------------------------------------------------------------
+# One dispatch cuts a whole release: the gates, then the tag and the GitHub release together.
+#
+# There is no registry: SwiftPM resolves `from:` against this repository's git tags, so the tag is
+# the package, and it is live the instant it exists. Its Package.swift downloads
+# TraciveReportCore.xcframework.zip from the release of the same version, so a tag without that
+# asset breaks every partner. Hence every check runs before the tag, and the tag is created by
+# publishing a draft that already holds the asset.
+#
+# See Docs/RELEASING.md.
+# ---------------------------------------------------------------------------------------------
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release, e.g. 0.5.0 — no "v" prefix'
+        required: true
+        type: string
+      dry_run:
+        description: 'Run every check, but tag nothing and release nothing'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  # Two runs of the same version must never race for the tag. Keyed on the version rather than the
+  # ref: two dispatches of 0.5.0 from different branches are still the same release.
+  group: release-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  # `workflow_dispatch` only requires write access; this narrows it to the people who own the package.
+  # It fails closed: an API error stops the release.
+  authorize:
+    name: Authorize
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: A release is cut from main
+        if: ${{ !inputs.dry_run }}
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Dispatched on $GITHUB_REF — a release is cut from main; only a dry run may use another branch"
+            exit 1
+          fi
+
+      - name: Only a maintainer may cut a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.triggering_actor }}
+          REPO: ${{ github.repository }}
+        run: |
+          role="$(gh api "repos/$REPO/collaborators/$ACTOR/permission" --jq '.role_name')"
+          case "$role" in
+            admin|maintain)
+              echo "$ACTOR is '$role' on $REPO"
+              ;;
+            *)
+              echo "::error::$ACTOR is '$role' on $REPO — cutting a release is limited to admin and maintain"
+              exit 1
+              ;;
+          esac
+
+  # Everything knowable in the first minute, checked in the first minute — the gates below take
+  # twenty minutes of macOS runner, and a version typo should not cost that.
+  preflight:
+    name: Preflight
+    needs: authorize
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      checksum: ${{ steps.manifest.outputs.checksum }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate the version
+        id: version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          # A leading "v" is refused, not stripped: the concurrency group is keyed on the raw input,
+          # so "v0.5.0" and "0.5.0" could run side by side.
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Invalid version — expected x.y.z with no 'v' prefix"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Releasing $VERSION"
+
+      - name: This version has not been released already
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          # Re-pointing a tag silently changes what a partner who pinned it compiles against, so the
+          # fix is always a new version. ls-remote exits 2 only when the tag is absent; any other
+          # failure stops here too.
+          status=0
+          git ls-remote --exit-code origin "refs/tags/$VERSION" || status=$?
+          if [ "$status" -eq 0 ]; then
+            echo "::error::Tag $VERSION already exists — bump the version"
+            exit 1
+          elif [ "$status" -ne 2 ]; then
+            echo "::error::Could not read the tags (git exited $status)"
+            exit 1
+          fi
+
+      # A Swift package carries no version of its own. CHANGELOG.md and the url in Package.swift are
+      # the only places the number appears, and the next two steps check both.
+
+      - name: The changelog has a section for this version
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          # The section becomes the GitHub release body. This also catches releasing with the
+          # changes still sitting under `## [Unreleased]`.
+          awk -v head="## [$VERSION]" '
+            index($0, head) == 1 { inside = 1; next }
+            inside && index($0, "## ") == 1 { exit }
+            inside { print }
+          ' CHANGELOG.md > release-notes.md
+          if ! grep -q '[^[:space:]]' release-notes.md; then
+            echo "::error::CHANGELOG.md has no '## [$VERSION]' section, or it is empty — move the entries out of [Unreleased] first"
+            exit 1
+          fi
+          cat release-notes.md
+
+      - name: Package.swift points at this version's own asset
+        id: manifest
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          # Rewriting the declaration with the url it should have must change nothing. That refuses
+          # the local path, another version's url and a hand-edited block alike.
+          url="https://github.com/pleistocent/tracive-sdk-swift/releases/download/$VERSION/TraciveReportCore.xcframework.zip"
+          checksum="$(sed -n '/swift-binary-target:begin/,/swift-binary-target:end/s/.*checksum: "\([0-9a-f]\{64\}\)".*/\1/p' Package.swift)"
+          if [ -z "$checksum" ]; then
+            echo "::error::Package.swift has no url and checksum for TraciveReportCore — run Scripts/swift-binary-target.sh"
+            exit 1
+          fi
+          Scripts/swift-binary-target.sh "$url" "$checksum"
+          if ! git diff --exit-code -- Package.swift; then
+            echo "::error::Package.swift does not download TraciveReportCore from the $VERSION release — run Scripts/swift-binary-target.sh"
+            exit 1
+          fi
+          echo "checksum=$checksum" >> "$GITHUB_OUTPUT"
+
+      - name: The Kotlin release has the binary Package.swift pins
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          CHECKSUM: ${{ steps.manifest.outputs.checksum }}
+        run: |
+          if ! curl -fsSL --retry 3 -o TraciveReportCore.xcframework.zip \
+            "https://github.com/pleistocent/tracive-sdk-kotlin/releases/download/v$VERSION/TraciveReportCore.xcframework.zip"; then
+            echo "::error::Could not download TraciveReportCore.xcframework.zip from the Kotlin SDK's v$VERSION release — Kotlin is released first"
+            exit 1
+          fi
+          actual="$(sha256sum TraciveReportCore.xcframework.zip | cut -d' ' -f1)"
+          if [ "$actual" != "$CHECKSUM" ]; then
+            echo "::error::The Kotlin release's zip is $actual, Package.swift pins $CHECKSUM"
+            exit 1
+          fi
+
+      - name: Keep the release notes for the release job
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-notes
+          path: release-notes.md
+          retention-days: 1
+
+      - name: Keep the binary for the gates and the release job
+        uses: actions/upload-artifact@v4
+        with:
+          name: report-core
+          path: TraciveReportCore.xcframework.zip
+          retention-days: 1
+
+  # The same gates CI runs. ci.yml is dispatch-only, so without this a release could be cut from code
+  # nothing has ever checked.
+  verify:
+    name: Verify
+    needs: preflight
+    uses: ./.github/workflows/ci.yml
+    with:
+      report-core-artifact: report-core
+
+  release:
+    name: Tag and release
+    needs: [preflight, verify]
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # The tag and the GitHub release. Everything else in this workflow reads.
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.preflight.outputs.version }}
+      CHECKSUM: ${{ needs.preflight.outputs.checksum }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-notes
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: report-core
+
+      - name: Nothing for this version appeared in the meantime
+        run: |
+          # An existing tag would win over --target below, so look again after the gates.
+          status=0
+          git ls-remote --exit-code "https://github.com/$GH_REPO.git" "refs/tags/$VERSION" || status=$?
+          if [ "$status" -ne 2 ]; then
+            echo "::error::Tag $VERSION exists, or the tags could not be read (git exited $status)"
+            exit 1
+          fi
+          # Not in preflight: only a token with write access is shown drafts.
+          drafts="$(gh api --paginate "repos/$GH_REPO/releases" \
+            --jq '.[] | select(.draft and (.tag_name == env.VERSION or .name == env.VERSION)) | .html_url')"
+          if [ -n "$drafts" ]; then
+            echo "::error::A draft of $VERSION is left from an earlier run: $drafts — delete it, then re-run this job"
+            exit 1
+          fi
+
+      - name: Draft the release with the asset
+        # GITHUB_SHA is the commit this run was dispatched on and checked, whatever main is by now.
+        run: |
+          echo "$CHECKSUM  TraciveReportCore.xcframework.zip" | sha256sum -c -
+          gh release create "$VERSION" \
+            --draft \
+            --target "$GITHUB_SHA" \
+            --title "$VERSION" \
+            --notes-file release-notes.md \
+            TraciveReportCore.xcframework.zip
+          uploaded="$(gh release view "$VERSION" --json assets \
+            --jq '.assets[] | select(.name == "TraciveReportCore.xcframework.zip") | .digest')"
+          if [ "$uploaded" != "sha256:$CHECKSUM" ]; then
+            echo "::error::The draft's asset is '$uploaded', expected sha256:$CHECKSUM — nothing is public; delete the draft"
+            exit 1
+          fi
+
+      - name: Publish it, which creates the tag
+        run: gh release edit "$VERSION" --draft=false --latest
+
+      - name: Partners get the tag and the asset
+        run: |
+          for _ in $(seq 6); do
+            tag="$(git ls-remote "https://github.com/$GH_REPO.git" "refs/tags/$VERSION" | cut -f1)" || tag=""
+            asset="$(curl -fsSL "https://github.com/$GH_REPO/releases/download/$VERSION/TraciveReportCore.xcframework.zip" | sha256sum | cut -d' ' -f1)" || asset=""
+            if [ "$tag" = "$GITHUB_SHA" ] && [ "$asset" = "$CHECKSUM" ]; then
+              echo "Tag $VERSION is at $tag and serves $asset"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::$VERSION IS PUBLIC but wrong: tag '$tag' (expected $GITHUB_SHA), asset '$asset' (expected $CHECKSUM)"
+          exit 1
+
+      - name: Summary
+        run: |
+          {
+            echo "### Released $VERSION"
+            echo ""
+            echo "The tag is the package. \`swift package update\` picks it up as soon as GitHub has it — there is no registry to wait for."
+            echo ""
+            echo "\`\`\`swift"
+            echo ".package(url: \"https://github.com/pleistocent/tracive-sdk-swift.git\", from: \"$VERSION\")"
+            echo "\`\`\`"
+            echo ""
+            echo "- [GitHub release](https://github.com/pleistocent/tracive-sdk-swift/releases/tag/$VERSION)"
+            echo "- \`TraciveReportCore.xcframework.zip\` SHA-256, for the Flutter and React Native SDKs: \`$CHECKSUM\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  dry-run-summary:
+    name: Dry run
+    needs: [preflight, verify]
+    if: ${{ inputs.dry_run }}
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+        run: |
+          {
+            echo "### Dry run of $VERSION"
+            echo ""
+            echo "Every gate passed. Nothing was tagged and nothing was released."
+          } >> "$GITHUB_STEP_SUMMARY"

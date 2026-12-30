@@ -6,6 +6,8 @@ name: CI
 #
 # So every job needs Package.swift in its url form. A commit with the local path has no binary on a
 # runner, and every step below fails with "could not be mapped to an artifact". See CONTRIBUTING.md.
+# A release is the exception: its url serves nothing until it is published, so release.yml passes
+# the zip in and the checkout, never the commit, is switched to the local path.
 
 # ---------------------------------------------------------------------------------------------
 # CI IS OFF — re-enable when there is budget for it.
@@ -27,6 +29,16 @@ on:
   # Manual only, so a run costs something only when someone asks for it. See the note above.
   workflow_dispatch:
 
+  # release.yml runs these same gates before it tags anything. With automatic CI off, a release is
+  # otherwise cut from code nothing has checked — and an SPM tag is the artifact, so there is
+  # nothing to withdraw afterwards.
+  workflow_call:
+    inputs:
+      report-core-artifact:
+        description: 'Artifact of this run that holds TraciveReportCore.xcframework.zip'
+        required: true
+        type: string
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -36,11 +48,24 @@ jobs:
     name: swift build + swift test (macOS)
     # macOS because the package targets iOS 15 / macOS 12 and leans on CryptoKit, Security and the
     # system libsqlite3. None of it exists on a Linux runner.
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 20
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: Download the unreleased TraciveReportCore
+        if: ${{ inputs.report-core-artifact != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.report-core-artifact }}
+          path: ${{ runner.temp }}/report-core
+
+      - name: Build against it instead of the url
+        if: ${{ inputs.report-core-artifact != '' }}
+        run: |
+          unzip -q "$RUNNER_TEMP/report-core/TraciveReportCore.xcframework.zip" -d Frameworks
+          Scripts/swift-binary-target.sh --local
 
       - name: Select Xcode
         # Take the newest Xcode on the image rather than pinning one version. A hard pin breaks
@@ -225,11 +250,24 @@ jobs:
 
   build-example:
     name: build the example app
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 20
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: Download the unreleased TraciveReportCore
+        if: ${{ inputs.report-core-artifact != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.report-core-artifact }}
+          path: ${{ runner.temp }}/report-core
+
+      - name: Build against it instead of the url
+        if: ${{ inputs.report-core-artifact != '' }}
+        run: |
+          unzip -q "$RUNNER_TEMP/report-core/TraciveReportCore.xcframework.zip" -d Frameworks
+          Scripts/swift-binary-target.sh --local
 
       - name: Select Xcode
         # Take the newest Xcode on the image rather than pinning one version. A hard pin breaks
